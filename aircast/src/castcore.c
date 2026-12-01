@@ -167,9 +167,9 @@ json_t *GetTimedEvent(struct sCastCtx *Ctx, uint32_t msWait) {
 }
 
 /*----------------------------------------------------------------------------*/
-bool LaunchReceiver(tCastCtx *Ctx) {
+bool LaunchReceiver(tCastCtx *Ctx, struct sockaddr_in *Attempted) {
 	// try to reconnect if SSL connection is lost
-	if (!CastConnect(Ctx)) {
+	if (!CastConnect(Ctx, Attempted)) {
 		return false;
 	}
 
@@ -205,9 +205,9 @@ bool LaunchReceiver(tCastCtx *Ctx) {
 }
 
 /*----------------------------------------------------------------------------*/
-bool CastConnect(struct sCastCtx *Ctx) {
+bool CastConnect(struct sCastCtx *Ctx, struct sockaddr_in *Attempted) {
 	int err;
-	struct sockaddr_in addr;
+	struct sockaddr_in addr = { 0 };
 
 	pthread_mutex_lock(&Ctx->Mutex);
 
@@ -223,6 +223,7 @@ bool CastConnect(struct sCastCtx *Ctx) {
 	addr.sin_family = AF_INET;
 	addr.sin_addr.s_addr = Ctx->ip.s_addr;
 	addr.sin_port = htons(Ctx->port);
+	if (Attempted) *Attempted = addr;
 
 	err = tcp_connect_timeout(Ctx->sock, addr, 3*1000);
 
@@ -353,19 +354,11 @@ bool UpdateCastDevice(struct sCastCtx *Ctx, struct in_addr ip, uint16_t port) {
 }
 
 /*----------------------------------------------------------------------------*/
-void CastGetEndpoint(struct sCastCtx *Ctx, struct in_addr *ip, uint16_t *port) {
-	pthread_mutex_lock(&Ctx->Mutex);
-	*ip = Ctx->ip;
-	*port = Ctx->port;
-	pthread_mutex_unlock(&Ctx->Mutex);
-}
-
-/*----------------------------------------------------------------------------*/
-bool UpdateStaleCastEndpoint(struct sCastCtx *Ctx, struct in_addr failedIp, uint16_t failedPort,
+bool UpdateStaleCastEndpoint(struct sCastCtx *Ctx, const struct sockaddr_in *Attempted,
                             struct in_addr newIp, uint16_t newPort) {
 	pthread_mutex_lock(&Ctx->Mutex);
 	// Keep an endpoint selected by normal discovery while the lookup was running.
-	bool alreadyChanged = Ctx->port != failedPort || Ctx->ip.s_addr != failedIp.s_addr;
+	bool alreadyChanged = Ctx->port != ntohs(Attempted->sin_port) || Ctx->ip.s_addr != Attempted->sin_addr.s_addr;
 	bool changed = alreadyChanged || (newPort && UpdateCastDevice(Ctx, newIp, newPort));
 	pthread_mutex_unlock(&Ctx->Mutex);
 	return changed;

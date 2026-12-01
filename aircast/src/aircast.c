@@ -169,8 +169,7 @@ static bool	 Stop(bool exit);
 /*----------------------------------------------------------------------------*/
 struct sGroupLookup {
 	const char *UDN;
-	struct in_addr FailedAddr;
-	uint16_t FailedPort;
+	struct sockaddr_in Attempted;
 	struct in_addr Addr;
 	uint16_t Port;
 };
@@ -179,9 +178,10 @@ static bool FindGroupReceiver(mdnssd_service_t *services, void *cookie, bool *st
 	struct sGroupLookup *Lookup = cookie;
 
 	for (mdnssd_service_t *s = services; s; s = s->next) {
-		// During an election other speakers may advertise on the receiver's behalf.
-		if (s->expired || !s->port || !s->addr.s_addr || s->addr.s_addr != s->host.s_addr ||
-		    (s->addr.s_addr == Lookup->FailedAddr.s_addr && s->port == Lookup->FailedPort)) continue;
+		if (s->expired || !s->port || !s->addr.s_addr) continue;
+		// Other speakers may advertise on the receiver's behalf during an election.
+		if (s->addr.s_addr != s->host.s_addr) continue;
+		if (s->addr.s_addr == Lookup->Attempted.sin_addr.s_addr && s->port == ntohs(Lookup->Attempted.sin_port)) continue;
 
 		char *UDN = GetmDNSAttribute(s->attr, s->attr_count, "id");
 		bool sameGroup = UDN && !strcmp(UDN, Lookup->UDN);
@@ -200,8 +200,8 @@ static bool FindGroupReceiver(mdnssd_service_t *services, void *cookie, bool *st
 static bool LoadCastStream(struct sMR *Device, char *URI, char *ContentType, metadata_t *MetaData) {
 	struct sGroupLookup Lookup = { .UDN = Device->UDN };
 
-	if (Device->Group) CastGetEndpoint(Device->CastCtx, &Lookup.FailedAddr, &Lookup.FailedPort);
-	if (CastLoad(Device->CastCtx, URI, ContentType, Device->Name, MetaData, 0)) return true;
+	struct sockaddr_in *Attempted = Device->Group ? &Lookup.Attempted : NULL;
+	if (CastLoad(Device->CastCtx, URI, ContentType, Device->Name, MetaData, 0, Attempted)) return true;
 	if (!Device->Group) return false;
 
 	// A fresh cache avoids relying on a missed group announcement or goodbye.
@@ -211,10 +211,10 @@ static bool LoadCastStream(struct sMR *Device, char *URI, char *ContentType, met
 		mdnssd_close(Discovery);
 	}
 
-	if (!UpdateStaleCastEndpoint(Device->CastCtx, Lookup.FailedAddr, Lookup.FailedPort, Lookup.Addr, Lookup.Port)) return false;
+	if (!UpdateStaleCastEndpoint(Device->CastCtx, &Lookup.Attempted, Lookup.Addr, Lookup.Port)) return false;
 
 	LOG_INFO("[%p]: Retrying load after Cast group receiver changed (%s)", Device, Device->Name);
-	return CastLoad(Device->CastCtx, URI, ContentType, Device->Name, MetaData, 0);
+	return CastLoad(Device->CastCtx, URI, ContentType, Device->Name, MetaData, 0, NULL);
 }
 
 /*----------------------------------------------------------------------------*/

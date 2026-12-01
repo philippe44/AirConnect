@@ -102,11 +102,12 @@ void CastGetMediaStatus(struct sCastCtx *Ctx) {
 
 /*----------------------------------------------------------------------------*/
 #define LOAD_FLUSH
-bool CastLoad(struct sCastCtx *Ctx, char *URI, char *ContentType, const char *Name, struct metadata_s *MetaData, uint64_t StartTime) {
+bool CastLoad(struct sCastCtx *Ctx, char *URI, char *ContentType, const char *Name, struct metadata_s *MetaData, uint64_t StartTime,
+			  struct sockaddr_in *Attempted) {
 	json_t *msg, *customData;
 	char* str;
 
-	if (!LaunchReceiver(Ctx)) {
+	if (!LaunchReceiver(Ctx, Attempted)) {
 		LOG_ERROR("[%p]: Cannot connect Cast receiver", Ctx->owner);
 		return false;
 	}
@@ -328,7 +329,7 @@ void CastPowerOff(struct sCastCtx *Ctx) {
 
 /*----------------------------------------------------------------------------*/
 bool CastPowerOn(struct sCastCtx *Ctx) {
-	return CastConnect(Ctx);
+	return CastConnect(Ctx, NULL);
 }
 
 /*----------------------------------------------------------------------------*/

@@ -32,6 +32,7 @@
 #include "ixml.h"
 
 #define DISCOVERY_TIME 	20
+#define GROUP_LOOKUP_TIME	2
 #define MEDIA_VOLUME	0.5
 
 /*----------------------------------------------------------------------------*/
@@ -159,10 +160,62 @@ static char license[] =
 /* prototypes */
 /*----------------------------------------------------------------------------*/
 static void *MRThread(void *args);
+static char *GetmDNSAttribute(mdnssd_txt_attr_t *p, int count, char *name);
 static bool  AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool Group, uint32_t caps, struct in_addr ip, uint16_t port);
 static void  RemoveCastDevice(struct sMR *Device);
 static bool	 Start(bool cold);
 static bool	 Stop(bool exit);
+
+/*----------------------------------------------------------------------------*/
+struct sGroupLookup {
+	const char *UDN;
+	struct in_addr FailedAddr;
+	uint16_t FailedPort;
+	struct in_addr Addr;
+	uint16_t Port;
+};
+
+static bool FindGroupReceiver(mdnssd_service_t *services, void *cookie, bool *stop) {
+	struct sGroupLookup *Lookup = cookie;
+
+	for (mdnssd_service_t *s = services; s; s = s->next) {
+		// During an election other speakers may advertise on the receiver's behalf.
+		if (s->expired || !s->port || !s->addr.s_addr || s->addr.s_addr != s->host.s_addr ||
+		    (s->addr.s_addr == Lookup->FailedAddr.s_addr && s->port == Lookup->FailedPort)) continue;
+
+		char *UDN = GetmDNSAttribute(s->attr, s->attr_count, "id");
+		bool sameGroup = UDN && !strcmp(UDN, Lookup->UDN);
+		free(UDN);
+		if (!sameGroup) continue;
+
+		Lookup->Addr = s->addr;
+		Lookup->Port = s->port;
+		*stop = true;
+		break;
+	}
+
+	return false;
+}
+
+static bool LoadCastStream(struct sMR *Device, char *URI, char *ContentType, metadata_t *MetaData) {
+	struct sGroupLookup Lookup = { .UDN = Device->UDN };
+
+	if (Device->Group) CastGetEndpoint(Device->CastCtx, &Lookup.FailedAddr, &Lookup.FailedPort);
+	if (CastLoad(Device->CastCtx, URI, ContentType, Device->Name, MetaData, 0)) return true;
+	if (!Device->Group) return false;
+
+	// A fresh cache avoids relying on a missed group announcement or goodbye.
+	struct mdnssd_handle_s *Discovery = mdnssd_init(false, glHost, true);
+	if (Discovery) {
+		mdnssd_query(Discovery, "_googlecast._tcp.local", false, GROUP_LOOKUP_TIME, FindGroupReceiver, &Lookup);
+		mdnssd_close(Discovery);
+	}
+
+	if (!UpdateStaleCastEndpoint(Device->CastCtx, Lookup.FailedAddr, Lookup.FailedPort, Lookup.Addr, Lookup.Port)) return false;
+
+	LOG_INFO("[%p]: Retrying load after Cast group receiver changed (%s)", Device, Device->Name);
+	return CastLoad(Device->CastCtx, URI, ContentType, Device->Name, MetaData, 0);
+}
 
 /*----------------------------------------------------------------------------*/
 static void raop_cb(void *owner, raopsr_event_t event, ...) {
@@ -221,9 +274,11 @@ static void raop_cb(void *owner, raopsr_event_t event, ...) {
 				(void) !sscanf(Device->Config.Codec, "%31[^:]", codec);
 				(void) !asprintf(&uri, "http://%s:%u/stream-%u.%s", inet_ntoa(glHost), port, count++, codec);
 
-				CastLoad(Device->CastCtx, uri, ContentType, Device->Name, &MetaData, 0);
-				LOG_INFO("[%p]: Cast setURI %s", Device, uri);
+				bool Loaded = LoadCastStream(Device, uri, ContentType, &MetaData);
+				if (Loaded || !Device->Group) LOG_INFO("[%p]: Cast setURI %s", Device, uri);
 				free(uri);
+				// PLAY and volume commands require a successful group load.
+				if (!Loaded && Device->Group) break;
 			}
 
 			CastPlay(Device->CastCtx, NULL);

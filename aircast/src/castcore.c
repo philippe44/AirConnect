@@ -340,16 +340,35 @@ void *CreateCastDevice(void *owner, bool group, uint32_t caps, bool stopReceiver
 
 /*----------------------------------------------------------------------------*/
 bool UpdateCastDevice(struct sCastCtx *Ctx, struct in_addr ip, uint16_t port) {
-	if (Ctx->port != port || Ctx->ip.s_addr != ip.s_addr) {
+	pthread_mutex_lock(&Ctx->Mutex);
+	bool changed = Ctx->port != port || Ctx->ip.s_addr != ip.s_addr;
+	if (changed) {
 		LOG_INFO("[%p]: changed ip:port %s:%d", Ctx, inet_ntoa(ip), port);
-		pthread_mutex_lock(&Ctx->Mutex);
-		Ctx->ip	= ip;
+		Ctx->ip = ip;
 		Ctx->port = port;
-		pthread_mutex_unlock(&Ctx->Mutex);
 		CastDisconnect(Ctx);
-		return true;
 	}
-	return false;
+	pthread_mutex_unlock(&Ctx->Mutex);
+	return changed;
+}
+
+/*----------------------------------------------------------------------------*/
+void CastGetEndpoint(struct sCastCtx *Ctx, struct in_addr *ip, uint16_t *port) {
+	pthread_mutex_lock(&Ctx->Mutex);
+	*ip = Ctx->ip;
+	*port = Ctx->port;
+	pthread_mutex_unlock(&Ctx->Mutex);
+}
+
+/*----------------------------------------------------------------------------*/
+bool UpdateStaleCastEndpoint(struct sCastCtx *Ctx, struct in_addr failedIp, uint16_t failedPort,
+                            struct in_addr newIp, uint16_t newPort) {
+	pthread_mutex_lock(&Ctx->Mutex);
+	// Keep an endpoint selected by normal discovery while the lookup was running.
+	bool alreadyChanged = Ctx->port != failedPort || Ctx->ip.s_addr != failedIp.s_addr;
+	bool changed = alreadyChanged || (newPort && UpdateCastDevice(Ctx, newIp, newPort));
+	pthread_mutex_unlock(&Ctx->Mutex);
+	return changed;
 }
 
 /*----------------------------------------------------------------------------*/

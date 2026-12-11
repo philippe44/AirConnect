@@ -334,6 +334,7 @@ static void *MRThread(void *args) {
 			// now apply the volume change if any
 			if (Volume != -1 && fabs(Volume - p->Volume) >= 0.01 && now - p->VolumeStampTx > 1000) {
 				p->VolumeStampRx = now;
+				p->Volume = Volume;
 				LOG_INFO("[%p]: Volume local change %0.4lf", p, Volume);
 				raopsr_notify(p->Raop, RAOP_VOLUME, &Volume);
 				Volume = -1;
@@ -588,9 +589,9 @@ static void *MainThread(void *args) {
 		if (!glMainRunning) break;
 
 		if (glLogFile && glLogLimit != - 1) {
-			uint32_t size = ftell(stderr);
+			long size = ftell(stderr);
 
-			if (size > glLogLimit*1024*1024) {
+			if (size > (long) glLogLimit*1024*1024) {
 				uint32_t Sum, BufSize = 16384;
 				uint8_t *buf = malloc(BufSize);
 
@@ -598,12 +599,12 @@ static void *MainThread(void *args) {
 				FILE *wlog = fopen(glLogFile, "r+b");
 				LOG_DEBUG("Resizing log", NULL);
 				for (Sum = 0, fseek(rlog, size - (glLogLimit*1024*1024) / 2, SEEK_SET);
-					 (BufSize = fread(buf, 1, BufSize, rlog)) != 0;
+					 rlog && wlog && (BufSize = fread(buf, 1, BufSize, rlog)) != 0;
 					 Sum += BufSize, fwrite(buf, 1, BufSize, wlog));
 
 				Sum = fresize(wlog, Sum);
-				fclose(wlog);
-				fclose(rlog);
+				if (wlog) fclose(wlog);
+				if (rlog) fclose(rlog);
 				NFREE(buf);
 				if (!freopen(glLogFile, "a", stderr)) {
 					LOG_ERROR("re-open error while truncating log", NULL);
@@ -848,7 +849,7 @@ static bool ParseArgs(int argc, char **argv) {
 			sscanf(optarg, "%hu:%hu", &glPortBase, &glPortRange);
 			break;
 		case 'i':
-			strcpy(glConfigName, optarg);
+			strncpy(glConfigName, optarg, sizeof(glConfigName) - 1);
 			glDiscovery = true;
 			break;
 		case 'I':
@@ -937,7 +938,7 @@ int main(int argc, char *argv[]) {
 	// first try to find a config file on the command line
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "-x")) {
-			strcpy(glConfigName, argv[i+1]);
+			strncpy(glConfigName, argv[i+1], sizeof(glConfigName) -1);
 		}
 	}
 
@@ -995,29 +996,30 @@ int main(int argc, char *argv[]) {
 	}
 
 	if (!Start(true)) {
-
 		LOG_ERROR("Cannot start", NULL);
-
 		exit(1);
 
 	}
 
 	for (char resp[20] = ""; strcmp(resp, "exit");) {
 #if LINUX || FREEBSD || SUNOS
-		if (!glDaemonize && glInteractive)
-			(void)! scanf("%s", resp);
-		else
-			pause();
+		if (!glDaemonize && glInteractive) {
 #else
-		if (glInteractive)
-			(void)! scanf("%s", resp);
-		else
-#if OSX
-			pause();
-#else
+		if (glInteractive) {
+#endif
+			// stdin closed (e.g. /dev/null under launchd/systemd): stop polling it
+			if (scanf("%19s", resp) == EOF) {
+				LOG_WARN("stdin closed, switching to non-interactive mode", NULL);
+				glInteractive = false;
+			}
+		} else {
+#if WIN
 			Sleep(INFINITE);
+#else
+			pause();
 #endif
-#endif
+		}
+
 		char level[20];
 
 		if (!strcmp(resp, "maindbg"))	{

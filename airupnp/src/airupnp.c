@@ -1460,54 +1460,47 @@ int main(int argc, char *argv[]) {
 	for (char resp[20] = ""; strcmp(resp, "exit");) {
 #if LINUX || FREEBSD || SUNOS
 		if (!glDaemonize && glInteractive) {
-			// stdin closed (e.g. /dev/null under launchd/systemd): stop polling it
-			if (scanf("%s", resp) == EOF) {
-				LOG_WARN("stdin closed, switching to non-interactive mode", NULL);
-				glInteractive = false;
-				*resp = '\0';
-			}
-		} else
-			pause();
 #else
 		if (glInteractive) {
+#endif
 			// stdin closed (e.g. /dev/null under launchd/systemd): stop polling it
-			if (scanf("%s", resp) == EOF) {
+			if (scanf("%19s", resp) == EOF) {
 				LOG_WARN("stdin closed, switching to non-interactive mode", NULL);
 				glInteractive = false;
-				*resp = '\0';
 			}
-		} else
-#if OSX
-			pause();
-#else
+		} else {
+#if WIN
 			Sleep(INFINITE);
+#else
+			pause();
 #endif
-#endif
+		}
+
 		char level[20];
 
 		if (!strcmp(resp, "raopdbg"))	{
-			(void)! scanf("%s", level);
+			(void)! scanf("%19s", level);
 			raop_loglevel = debug2level(level);
 		}
 
 		if (!strcmp(resp, "maindbg"))	{
-			(void)! scanf("%s", level);
+			(void)! scanf("%19s", level);
 			main_loglevel = debug2level(level);
 		}
 
 		if (!strcmp(resp, "utildbg"))	{
-			(void)! scanf("%s", level);
+			(void)! scanf("%19s", level);
 			util_loglevel = debug2level(level);
 		}
 
 		if (!strcmp(resp, "upnpdbg"))	{
-			(void)! scanf("%s", level);
+			(void)! scanf("%19s", level);
 			upnp_loglevel = debug2level(level);
 		}
 
 		if (!strcmp(resp, "save"))	{
 			char name[128];
-			(void)! scanf("%s", name);
+			(void)! scanf("%127s", name);
 			SaveConfig(name, glConfigID, true);
 		}
 

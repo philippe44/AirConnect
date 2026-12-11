@@ -1,7 +1,12 @@
-1.12.5 (NR)
- - follow libraop 
- - Fix a few cases where CustomData might be unsed uninitialized
+1.12.5
+ - follow libraop (trhead would not stop & no CSEq would crash)
+ - Fix a few cases where CustomData might be used uninitialized
  - Make PLAY using MetaData non-blocking as there is no need to wait for an answer
+ - stop interactive mode when scanf returns EOF
+ - aircast: fix volume not being memorized (credits @snorbik)
+ - fix resizing of log might fail (credits @snorbik)
+ - fix -i and -x can overflow or fail of not file is provided (credits @snorbik)
+ - fix ping failing in non-privileged mode in crosstools (credits @graiz)
  
 1.12.4
  - fix crosstool regression

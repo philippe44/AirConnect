@@ -167,9 +167,9 @@ json_t *GetTimedEvent(struct sCastCtx *Ctx, uint32_t msWait) {
 }
 
 /*----------------------------------------------------------------------------*/
-bool LaunchReceiver(tCastCtx *Ctx) {
+bool LaunchReceiver(tCastCtx *Ctx, struct sockaddr_in *Attempted) {
 	// try to reconnect if SSL connection is lost
-	if (!CastConnect(Ctx)) {
+	if (!CastConnect(Ctx, Attempted)) {
 		return false;
 	}
 
@@ -205,9 +205,9 @@ bool LaunchReceiver(tCastCtx *Ctx) {
 }
 
 /*----------------------------------------------------------------------------*/
-bool CastConnect(struct sCastCtx *Ctx) {
+bool CastConnect(struct sCastCtx *Ctx, struct sockaddr_in *Attempted) {
 	int err;
-	struct sockaddr_in addr;
+	struct sockaddr_in addr = { 0 };
 
 	pthread_mutex_lock(&Ctx->Mutex);
 
@@ -223,6 +223,7 @@ bool CastConnect(struct sCastCtx *Ctx) {
 	addr.sin_family = AF_INET;
 	addr.sin_addr.s_addr = Ctx->ip.s_addr;
 	addr.sin_port = htons(Ctx->port);
+	if (Attempted) *Attempted = addr;
 
 	err = tcp_connect_timeout(Ctx->sock, addr, 3*1000);
 
@@ -340,16 +341,27 @@ void *CreateCastDevice(void *owner, bool group, uint32_t caps, bool stopReceiver
 
 /*----------------------------------------------------------------------------*/
 bool UpdateCastDevice(struct sCastCtx *Ctx, struct in_addr ip, uint16_t port) {
-	if (Ctx->port != port || Ctx->ip.s_addr != ip.s_addr) {
+	pthread_mutex_lock(&Ctx->Mutex);
+	bool changed = Ctx->port != port || Ctx->ip.s_addr != ip.s_addr;
+	if (changed) {
 		LOG_INFO("[%p]: changed ip:port %s:%d", Ctx, inet_ntoa(ip), port);
-		pthread_mutex_lock(&Ctx->Mutex);
-		Ctx->ip	= ip;
+		Ctx->ip = ip;
 		Ctx->port = port;
-		pthread_mutex_unlock(&Ctx->Mutex);
 		CastDisconnect(Ctx);
-		return true;
 	}
-	return false;
+	pthread_mutex_unlock(&Ctx->Mutex);
+	return changed;
+}
+
+/*----------------------------------------------------------------------------*/
+bool UpdateStaleCastEndpoint(struct sCastCtx *Ctx, const struct sockaddr_in *Attempted,
+                            struct in_addr newIp, uint16_t newPort) {
+	pthread_mutex_lock(&Ctx->Mutex);
+	// Keep an endpoint selected by normal discovery while the lookup was running.
+	bool alreadyChanged = Ctx->port != ntohs(Attempted->sin_port) || Ctx->ip.s_addr != Attempted->sin_addr.s_addr;
+	bool changed = alreadyChanged || (newPort && UpdateCastDevice(Ctx, newIp, newPort));
+	pthread_mutex_unlock(&Ctx->Mutex);
+	return changed;
 }
 
 /*----------------------------------------------------------------------------*/

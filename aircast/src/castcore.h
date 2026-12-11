@@ -70,9 +70,9 @@ typedef struct {
 } tReqItem;
 
 bool 	SendCastMessage(struct sCastCtx *Ctx, char *ns, char *dest, char *payload, ...);
-bool 	LaunchReceiver(tCastCtx *Ctx);
+bool 	LaunchReceiver(tCastCtx *Ctx, struct sockaddr_in *Attempted);
 void 	SetVolume(tCastCtx *Ctx, double Volume);
 void 	CastQueueFlush(cross_queue_t *Queue);
-bool	CastConnect(struct sCastCtx *Ctx);
+bool	CastConnect(struct sCastCtx *Ctx, struct sockaddr_in *Attempted);
 void 	CastDisconnect(struct sCastCtx *Ctx);
 

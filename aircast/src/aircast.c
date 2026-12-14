@@ -221,9 +221,10 @@ static void raop_cb(void *owner, raopsr_event_t event, ...) {
 				(void) !sscanf(Device->Config.Codec, "%31[^:]", codec);
 				(void) !asprintf(&uri, "http://%s:%u/stream-%u.%s", inet_ntoa(glHost), port, count++, codec);
 
-				CastLoad(Device->CastCtx, uri, ContentType, Device->Name, &MetaData, 0);
+				bool loaded = CastLoad(Device->CastCtx, uri, ContentType, Device->Name, &MetaData, 0);
 				LOG_INFO("[%p]: Cast setURI %s", Device, uri);
 				free(uri);
+				if (!loaded) break;
 			}
 
 			CastPlay(Device->CastCtx, NULL);

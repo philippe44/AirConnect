@@ -452,9 +452,16 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 		uint32_t Caps = 0;
 
 		// is the mDNS record usable or announce made on behalf
-		if ((UDN = GetmDNSAttribute(s->attr, s->attr_count, "id")) == NULL || (s->host.s_addr != s->addr.s_addr && isMember(s->host))) continue;
+		if (!(UDN = GetmDNSAttribute(s->attr, s->attr_count, "id"))) continue;
 
-		if ((Device = SearchUDN(UDN)) != NULL) {
+		Device = SearchUDN(UDN);
+
+		if (s->host.s_addr != s->addr.s_addr && isMember(s->host) && !(s->expired && Device && Device->Group)) {
+			free(UDN);
+			continue;
+		}
+
+		if (Device) {
 
 			if (Device->Group) {
 				struct sGroupMember* Member = Device->GroupMaster;

@@ -411,7 +411,7 @@ static void UpdateDevices() {
 
 /*----------------------------------------------------------------------------*/
 static bool isMember(struct in_addr host) {
-	for (int i = 0; i < MAX_RENDERERS; i++) {
+	for (int i = 0; i < glMaxDevices; i++) {
 		if (glMRDevices[i].Running && CastGetAddr(glMRDevices[i].CastCtx).s_addr == host.s_addr) return true;
 	}
 	return false;
@@ -492,8 +492,7 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 
 			if (s->expired) {
 				if (Device->Remove && ping_host(s->addr, 100)) {
-					LOG_INFO("[%p]: %s mute to mDNS search, but answers ping, so keep it",
-						Device, Device->Config.Name);
+					LOG_INFO("[%p]: %s mute to mDNS search, but answers ping, so keep it", Device, Device->Config.Name);
 				}
 			} else {
 				char* Name = GetmDNSAttribute(s->attr, s->attr_count, "fn");

@@ -88,7 +88,7 @@ void SaveConfig(char *name, void *ref, bool full) {
 		else {
 			// new device, add nodes
 			dev_node = XMLAddNode(doc, root, "device", NULL);
-			XMLAddNode(doc, dev_node, "udn", p->UDN);
+			XMLAddNode(doc, dev_node, "udn", "%s", p->UDN);
 			XMLAddNode(doc, dev_node, "name", "%s", p->Config.Name);
 			XMLAddNode(doc, dev_node, "mac", "%02x:%02x:%02x:%02x:%02x:%02x", p->Config.mac[0],
 						p->Config.mac[1], p->Config.mac[2], p->Config.mac[3], p->Config.mac[4], p->Config.mac[5]);

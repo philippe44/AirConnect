@@ -18,7 +18,7 @@
 #include "raop_server.h"
 #include "cast_util.h"
 
-#define VERSION "v1.12.5"" ("__DATE__" @ "__TIME__")"
+#define VERSION "v1.12.6"" ("__DATE__" @ "__TIME__")"
 
 /*----------------------------------------------------------------------------*/
 /* typedefs */
@@ -73,8 +73,8 @@ struct sMR {
 	bool			Group;
 	struct sGroupMember {
 		struct sGroupMember	*Next;
-		struct in_addr		Host;
-		uint16_t				Port;
+		struct in_addr		Host, Addr;
+		uint16_t			Port;
    } *GroupMaster;
    bool Remove;
 };

@@ -159,7 +159,7 @@ static char license[] =
 /* prototypes */
 /*----------------------------------------------------------------------------*/
 static void *MRThread(void *args);
-static bool  AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool Group, uint32_t caps, struct in_addr ip, uint16_t port);
+static bool  AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool Group, uint32_t caps, struct in_addr host, struct in_addr ip, uint16_t port);
 static void  RemoveCastDevice(struct sMR *Device);
 static bool	 Start(bool cold);
 static bool	 Stop(bool exit);
@@ -454,10 +454,70 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 		// is the mDNS record usable or announce made on behalf
 		if ((UDN = GetmDNSAttribute(s->attr, s->attr_count, "id")) == NULL || (s->host.s_addr != s->addr.s_addr && isMember(s->host))) continue;
 
+		if ((Device = SearchUDN(UDN)) != NULL) {
+
+			if (Device->Group) {
+				struct sGroupMember* Member = Device->GroupMaster;
+
+				// find and unlink existing candidate
+				while (Member && Member->Host.s_addr != s->host.s_addr)	Member = Member->Next;
+
+				if (Member)	list_remove((cross_list_t*)Member, (cross_list_t**)&Device->GroupMaster);
+
+				// remove expired candidate or promote active one
+				if (s->expired) {
+					free(Member);
+				} else {
+					if (!Member) Member = calloc(1, sizeof(*Member));
+					Member->Host = s->host;
+					Member->Addr = s->addr;
+					Member->Port = s->port;
+
+					list_push((cross_list_t*)Member, (cross_list_t**)&Device->GroupMaster);
+				}
+
+				// the head is always the current master
+				Device->Remove = !Device->GroupMaster;
+				if (Device->GroupMaster) UpdateCastDevice(Device->CastCtx, Device->GroupMaster->Addr, Device->GroupMaster->Port);
+			} else {
+				Device->Remove = s->expired;
+			}
+
+			if (s->expired) {
+				if (Device->Remove && ping_host(s->addr, 100)) {
+					LOG_INFO("[%p]: %s mute to mDNS search, but answers ping, so keep it",
+						Device, Device->Config.Name);
+				}
+			} else {
+				char* Name = GetmDNSAttribute(s->attr, s->attr_count, "fn");
+
+				if (!Device->Group)	UpdateCastDevice(Device->CastCtx, s->addr, s->port);
+
+				// update Device name if needed
+				if (Name && strcmp(Name, Device->Name)) {
+					char* autoName = NULL;
+					(void)!asprintf(&autoName, glNameFormat, Device->Name);
+					if (!strcmp(autoName, Device->Config.Name)) {
+						LOG_INFO("[%p]: Device name change %s %s", Device, Name, Device->Name);
+						raopsr_update(Device->Raop, Name, "aircast");
+						strcpy(Device->Name, Name);
+						sprintf(Device->Config.Name, glNameFormat, Name);
+						Updated = true;
+					}
+					NFREE(autoName);
+				}
+				NFREE(Name);
+			}
+			NFREE(UDN);
+			continue;
+		}
+
+#if 0
 		// is that device already here
 		if ((Device = SearchUDN(UDN)) != NULL) {
 			// a service is being removed
 			Device->Remove = s->expired;
+
 			if (s->expired) {
 				// groups need to find if the removed service is the master
 				if (Device->Group) {
@@ -510,6 +570,7 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 			NFREE(UDN);
 			continue;
 		}
+#endif
 
 		// disconnect of an unknown device
 		if (!s->port && !s->addr.s_addr) {
@@ -545,7 +606,7 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 		Name = GetmDNSAttribute(s->attr, s->attr_count, "fn");
 		if (!Name) Name = strdup(s->hostname);
 		
-		if (AddCastDevice(Device, Name, UDN, Group, Caps, s->addr, s->port) && !glDiscovery) {
+		if (AddCastDevice(Device, Name, UDN, Group, Caps, s->host, s->addr, s->port) && !glDiscovery) {
 			Device->Raop = raopsr_create(glHost, glmDNSServer, Device->Config.Name,
 										"aircast", Device->Config.mac, Device->Config.Codec,
 										Device->Config.Metadata, Device->Config.Drift,
@@ -631,7 +692,7 @@ static void *MainThread(void *args) {
 }
 
 /*----------------------------------------------------------------------------*/
-static bool AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool group, uint32_t Caps, struct in_addr ip, uint16_t port) {
+static bool AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool group, uint32_t Caps, struct in_addr host, struct in_addr ip, uint16_t port) {
 	// read parameters from default then config file
 	memcpy(&Device->Config, &glMRConfig, sizeof(tMRConfig));
 	LoadMRConfig(glConfigID, UDN, &Device->Config);
@@ -653,7 +714,8 @@ static bool AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool group,
 
 	if (group) {
 		Device->GroupMaster	= calloc(1, sizeof(struct sGroupMember));
-		Device->GroupMaster->Host = ip;
+		Device->GroupMaster->Host = host;
+		Device->GroupMaster->Addr = ip;
 		Device->GroupMaster->Port = port;
 	} else Device->GroupMaster = NULL;
 

@@ -519,68 +519,8 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 			continue;
 		}
 
-#if 0
-		// is that device already here
-		if ((Device = SearchUDN(UDN)) != NULL) {
-			// a service is being removed
-			Device->Remove = s->expired;
-
-			if (s->expired) {
-				// groups need to find if the removed service is the master
-				if (Device->Group) {
-					// there are some other master candidates
-					if (Device->GroupMaster->Next) {
-						Device->Remove = false;
-						// changing the master, so need to update cast params
-						if (Device->GroupMaster->Host.s_addr == s->host.s_addr) {
-							free(list_pop((cross_list_t**) &Device->GroupMaster));
-							UpdateCastDevice(Device->CastCtx, Device->GroupMaster->Host, Device->GroupMaster->Port);
-						} else {
-							struct sGroupMember *Member = Device->GroupMaster;
-							while (Member && (Member->Host.s_addr != s->host.s_addr)) Member = Member->Next;
-							if (Member) free(list_remove((cross_list_t*) Member, (cross_list_t**) &Device->GroupMaster));
-						}
-					}
-				}
-				if (Device->Remove && ping_host(s->addr, 100)) {
-					LOG_INFO("[%p]: %s mute to mDNS search, but answers ping, so keep it", Device, Device->Config.Name);
-				}
-			// device update - when playing ChromeCast update their TXT records
-			} else {
-				char *Name = GetmDNSAttribute(s->attr, s->attr_count, "fn");
-
-				// new master in election, update and put it in the queue
-				if (Device->Group && Device->GroupMaster->Host.s_addr != s->addr.s_addr) {
-					struct sGroupMember *Member = calloc(1, sizeof(struct sGroupMember));
-					Member->Host = s->host;
-					Member->Port = s->port;
-					list_push((cross_list_t*) Member, (cross_list_t**) &Device->GroupMaster);
-				}
-				
-				UpdateCastDevice(Device->CastCtx, s->addr, s->port);
-				
-				// update Device name if needed
-				if (Name && strcmp(Name, Device->Name)) {
-					char* autoName = NULL;
-					(void)!asprintf(&autoName, glNameFormat, Device->Name);
-					if (!strcmp(autoName, Device->Config.Name)) {
-						LOG_INFO("[%p]: Device name change %s %s", Device, Name, Device->Name);
-						raopsr_update(Device->Raop, Name, "aircast");
-						strcpy(Device->Name, Name);
-						sprintf(Device->Config.Name, glNameFormat, Name);
-						Updated = true;
-					}
-					NFREE(autoName);
-				}
-				NFREE(Name);
-			}
-			NFREE(UDN);
-			continue;
-		}
-#endif
-
-		// disconnect of an unknown device
-		if (!s->port && !s->addr.s_addr) {
+		// disconnect of an expired unknown device
+		if (s->expired) {
 			LOG_ERROR("Unknown device disconnected %s", s->name);
 			NFREE(UDN);
 			continue;

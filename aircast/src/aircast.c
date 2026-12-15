@@ -397,7 +397,7 @@ static void UpdateDevices() {
 		struct sMR *Device = glMRDevices + i;
 		if (Device->Running && Device->Remove && !CastIsConnected(Device->CastCtx)) {
 			struct in_addr addr = CastGetAddr(glMRDevices[i].CastCtx);
-			if (!ping_host(addr, 100)) {
+			if (Device->Group || !ping_host(addr, 100)) {
 				LOG_INFO("[%p]: removing renderer (%s)", Device, Device->Config.Name);
 				raopsr_delete(Device->Raop);
 				RemoveCastDevice(Device);
@@ -484,6 +484,8 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 					list_push((cross_list_t*)Member, (cross_list_t**)&Device->GroupMaster);
 				}
 
+				LOG_INFO("[%p]: Device group update %s %s", Device, Name, Device->Name);
+
 				// the head is always the current master
 				Device->Remove = !Device->GroupMaster;
 				if (Device->GroupMaster) UpdateCastDevice(Device->CastCtx, Device->GroupMaster->Addr, Device->GroupMaster->Port);
@@ -491,11 +493,7 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 				Device->Remove = s->expired;
 			}
 
-			if (s->expired) {
-				if (Device->Remove && ping_host(s->addr, 100)) {
-					LOG_INFO("[%p]: %s mute to mDNS search, but answers ping, so keep it", Device, Device->Config.Name);
-				}
-			} else {
+			if (!s->expired) {
 				char* Name = GetmDNSAttribute(s->attr, s->attr_count, "fn");
 
 				if (!Device->Group)	UpdateCastDevice(Device->CastCtx, s->addr, s->port);

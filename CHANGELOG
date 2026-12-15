@@ -1,3 +1,6 @@
+1.12.7
+ - some overflow fixes in libraop
+
 1.12.6
  - aircast: try to fix group election when group's master changes 
  - aircast: few memory leaks and other issues in discovery

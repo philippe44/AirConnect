@@ -957,8 +957,8 @@ static bool AddMRDevice(struct sMR *Device, char *UDN, IXML_Document *DescDoc, c
 	Device->Master		= NULL;
 	Device->ErrorCount = 0;
 
-	strlcpy(Device->UDN, UDN, sizeof(Device->UDN));
-	strlcpy(Device->DescDocURL, location, sizeof(Device->DescDocURL));
+	strlcpy_x(Device->UDN, UDN, sizeof(Device->UDN));
+	strlcpy_x(Device->DescDocURL, location, sizeof(Device->DescDocURL));
 
 	memset(&Device->MetaData, 0, sizeof(Device->MetaData));
 	memset(&Device->Service, 0, sizeof(struct sService) * NB_SRV);

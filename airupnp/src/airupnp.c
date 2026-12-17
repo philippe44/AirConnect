@@ -646,7 +646,7 @@ int MasterHandler(Upnp_EventType EventType, const void *_Event, void *Cookie) {
 			if (s != NULL) {
 				if (UpnpEventSubscribe_get_ErrCode(_Event) == UPNP_E_SUCCESS) {
 					s->Failed = 0;
-					strcpy(s->SID, UpnpString_get_String(UpnpEventSubscribe_get_SID(_Event)));
+					strlcpy_x(s->SID, UpnpString_get_String(UpnpEventSubscribe_get_SID(_Event)), sizeof(s->SID));
 					s->TimeOut = UpnpEventSubscribe_get_TimeOut(_Event);
 					LOG_INFO("[%p]: subscribe success", Device);
 				} else if (s->Failed++ < 3) {
@@ -776,7 +776,7 @@ static void *UpdateThread(void *args) {
 							(void)!asprintf(&autoName, glNameFormat, Device->friendlyName);
 							if (!strcmp(autoName, Device->Config.Name)) {
 								LOG_INFO("[%p]: Device name change %s %s", Device, friendlyName, Device->friendlyName);
-								strcpy(Device->friendlyName, friendlyName);
+								strlcpy_x(Device->friendlyName, friendlyName, sizeof(Device->friendlyName));
 								sprintf(Device->Config.Name, glNameFormat, friendlyName);
 								raopsr_update(Device->Raop, Device->Config.Name, "airupnp");
 								Updated = true;
@@ -957,8 +957,8 @@ static bool AddMRDevice(struct sMR *Device, char *UDN, IXML_Document *DescDoc, c
 	Device->Master		= NULL;
 	Device->ErrorCount = 0;
 
-	strcpy(Device->UDN, UDN);
-	strcpy(Device->DescDocURL, location);
+	strlcpy(Device->UDN, UDN, sizeof(Device->UDN));
+	strlcpy(Device->DescDocURL, location, sizeof(Device->DescDocURL));
 
 	memset(&Device->MetaData, 0, sizeof(Device->MetaData));
 	memset(&Device->Service, 0, sizeof(struct sService) * NB_SRV);

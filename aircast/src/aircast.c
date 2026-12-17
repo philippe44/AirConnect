@@ -484,7 +484,8 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 					list_push((cross_list_t*)Member, (cross_list_t**)&Device->GroupMaster);
 				}
 
-				LOG_INFO("[%p]: Device group update %s %s", Device, Name, Device->Name);
+				LOG_INFO("[%p]: Group %s, %s from %s, master %p", Device, Device->Name, 
+						 s->expired ? "EXPIRED" : "ACTIVE", inet_ntoa(s->host), Device->GroupMaster);
 
 				// the head is always the current master
 				Device->Remove = !Device->GroupMaster;
@@ -505,7 +506,7 @@ static bool mDNSsearchCallback(mdnssd_service_t *slist, void *cookie, bool *stop
 					if (!strcmp(autoName, Device->Config.Name)) {
 						LOG_INFO("[%p]: Device name change %s %s", Device, Name, Device->Name);
 						raopsr_update(Device->Raop, Name, "aircast");
-						strcpy(Device->Name, Name);
+						strlcpy_x(Device->Name, Name, sizeof(Device->Name));
 						sprintf(Device->Config.Name, glNameFormat, Name);
 						Updated = true;
 					}
@@ -644,7 +645,7 @@ static bool AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool group,
 	if (!Device->Config.Enabled) return false;
 
 	// do not zero-out the structure as the mutex must be preserved
-	strcpy(Device->UDN, UDN);
+	strlcpy_x(Device->UDN, UDN, sizeof(Device->UDN));
 	Device->Magic		= MAGIC;
 	Device->Running		= true;
 	Device->State 		= STOPPED;
@@ -665,12 +666,13 @@ static bool AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool group,
 	} else Device->GroupMaster = NULL;
 
 	if (!*Device->Config.Name) sprintf(Device->Config.Name, glNameFormat, Name);
-	strcpy(Device->Name, Name);
+	strlcpy_x(Device->Name, Name, sizeof(Device->Name));
 
 	if (!memcmp(Device->Config.mac, "\0\0\0\0\0\0", 6)) {
 		uint32_t mac_size = 6;
 		if (group || SendARP(ip.s_addr, INADDR_ANY, Device->Config.mac, &mac_size)) {
-			*(uint32_t*) (Device->Config.mac + 2) = hash32(Device->UDN);
+			uint32_t hash = hash32(Device->UDN);
+			memcpy(Device->Config.mac + 2, &hash, sizeof(hash));
 			LOG_INFO("[%p]: creating MAC", Device);
 		}
 		memset(Device->Config.mac, 0xcc, 2);
@@ -680,12 +682,14 @@ static bool AddCastDevice(struct sMR *Device, char *Name, char *UDN, bool group,
 	for (int i = 0; i < glMaxDevices; i++) {
 		if (glMRDevices[i].Running && Device != glMRDevices + i && !memcmp(&glMRDevices[i].Config.mac, Device->Config.mac, 6)) {
 			memset(Device->Config.mac, 0xcc, 2);
-			*(uint32_t*) (Device->Config.mac + 2) = hash32(Device->UDN);
+			uint32_t hash = hash32(Device->UDN);
+			memcpy(Device->Config.mac + 2, &hash, sizeof(hash));
 			LOG_INFO("[%p]: duplicated mac ... updating", Device);
 		}
 	}
 
-	LOG_INFO("[%p]: adding renderer (%s - %s:%hu) mac:%hX%X caps:%x", Device, Name, inet_ntoa(ip), port, *(uint16_t*) Device->Config.mac, *(uint32_t*) (Device->Config.mac + 2), Caps);
+	const uint8_t* m = Device->Config.mac;
+	LOG_INFO("[%p]: adding renderer (%s - %s:%hu) mac:%02X:%02X:%02X:%02X:%02X:%02X caps:%x", Device, Name, inet_ntoa(ip), port, m[0], m[1], m[2], m[3], m[4], m[5], Caps);
 
 	Device->CastCtx = CreateCastDevice(Device, Device->Group, Caps, Device->Config.StopReceiver, ip, port, Device->Config.MediaVolume);
 	pthread_create(&Device->Thread, NULL, &MRThread, Device);

@@ -1,3 +1,6 @@
+1.12.8
+ - fixes some other overflows in AirCOnnect directly
+ 
 1.12.7
  - some overflow fixes in libraop
 
